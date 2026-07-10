@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Física Dinámica - Pixel Art (Versión Extrema)</title>
+    <style>
+        body {
+            background-color: #2b2b2b;
+            color: #fff1e8;
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            margin: 0;
+        }
+
+        .container {
+            background-color: #1a1a1a;
+            padding: 20px;
+            border-radius: 8px;
+            border: 4px solid #000;
+            box-shadow: 8px 8px 0px rgba(0,0,0,0.5);
+            text-align: center;
+            width: 100%;
+            max-width: 1000px;
+        }
+
+        /* Lienzo más ancho (Panorámico 5:3) para dar más espacio a las curvas */
+        canvas {
+            background-color: #111a2f; /* Azul noche profundo */
+            width: 100%;
+            max-width: 900px;
+            aspect-ratio: 5 / 3; 
+            image-rendering: -moz-crisp-edges;
+            image-rendering: -webkit-crisp-edges;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+            border: 4px solid #000;
+            border-radius: 4px;
+            display: block;
+            margin: 0 auto 20px auto;
+        }
+
+        .legend {
+            display: flex;
+            justify-content: space-around;
+            margin-bottom: 10px;
+            font-size: 15px;
+            font-weight: bold;
+            background: #000;
+            padding: 12px;
+            border-radius: 4px;
+        }
+
+        .vector-legend {
+            background: #1a1a1a;
+            margin-top: -10px;
+            border: 2px dashed #444;
+        }
+
+        .vector-legend span {
+            color: #fff;
+            text-shadow: 1px 1px 0 #000;
+            margin: 0 15px;
+            font-size: 16px;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* Panel de Telemetría (Dashboard) */
+        .dashboard {
+            display: flex;
+            justify-content: space-between;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .dash-card {
+            flex: 1;
+            background: #000;
+            border: 2px solid #5f574f;
+            border-radius: 4px;
+            padding: 12px;
+            text-align: left;
+        }
+
+        .dash-card h3 {
+            margin: 0 0 12px 0;
+            font-size: 17px;
+            text-align: center;
+            text-transform: uppercase;
+        }
+
+        .telemetry {
+            font-size: 17px;
+            display: flex;
+            justify-content: space-between;
+            margin: 6px 0;
+            border-bottom: 1px dashed #333;
+            padding-bottom: 4px;
+        }
+
+        .val-v { color: #fff; font-weight: bold; text-shadow: 1px 1px 0 #000;}
+        .val-a { color: #ff77a8; font-weight: bold; text-shadow: 1px 1px 0 #000;}
+
+        button {
+            padding: 14px 28px;
+            font-size: 20px;
+            font-family: 'Courier New', Courier, monospace;
+            font-weight: bold;
+            cursor: pointer;
+            background-color: #00e436;
+            color: #000;
+            border: 4px solid #000;
+            box-shadow: 4px 4px 0px #000;
+            text-transform: uppercase;
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+
+        button:active {
+            transform: translate(4px, 4px);
+            box-shadow: 0px 0px 0px #000;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="legend">
+        <span style="color:#00e436;">▀ Convexa (Borde de Precipicio)</span>
+        <span style="color:#29adff;">▀ Plano Inclinado (Recta)</span>
+        <span style="color:#ffa300;">▀ Cóncava (Caída Libre Inicial)</span>
+    </div>
+    
+    <!-- Mayor resolución nativa para dar nitidez a las flechas y curvas: 400x240 -->
+    <canvas id="pixelCanvas" width="400" height="240"></canvas>
+    
+    <div class="legend vector-legend">
+        <span><div style="width:20px; height:4px; background:#fff; border:1px solid #000;"></div> Rapidez (v)</span>
+        <span><div style="width:20px; height:4px; background:#ff77a8; border:1px solid #000;"></div> Aceleración (a)</span>
+    </div>
+
+    <!-- Panel de Instrumentos -->
+    <div class="dashboard">
+        <div class="dash-card" style="border-color: #00e436;">
+            <h3 style="color: #00e436;">C. Convexa</h3>
+            <div class="telemetry">Rapidez: <span id="v-convex" class="val-v">0</span></div>
+            <div class="telemetry">Aceleración: <span id="a-convex" class="val-a">0</span></div>
+        </div>
+        <div class="dash-card" style="border-color: #29adff;">
+            <h3 style="color: #29adff;">Plano Recto</h3>
+            <div class="telemetry">Rapidez: <span id="v-straight" class="val-v">0</span></div>
+            <div class="telemetry">Aceleración: <span id="a-straight" class="val-a">0</span></div>
+        </div>
+        <div class="dash-card" style="border-color: #ffa300;">
+            <h3 style="color: #ffa300;">C. Cóncava</h3>
+            <div class="telemetry">Rapidez: <span id="v-concave" class="val-v">0</span></div>
+            <div class="telemetry">Aceleración: <span id="a-concave" class="val-a">0</span></div>
+        </div>
+    </div>
+
+    <button onclick="resetSim()">Soltar Bolas</button>
+</div>
+
+<script>
+    const canvas = document.getElementById('pixelCanvas');
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    // --- Espacio ampliado ---
+    const START_PT = { x: 30, y: 30 }; 
+    const END_PT = { x: 360, y: 200 };
+    const BALL_RADIUS = 3; 
+
+    const C_BG = "#111a2f"; 
+    
+    const PALETTE = {
+        convex:   { id: 'convex',   dark: '#008751', light: '#00e436' }, 
+        straight: { id: 'straight', dark: '#1d2b53', light: '#29adff' }, 
+        concave:  { id: 'concave',  dark: '#ff004d', light: '#ffa300' }  
+    };
+
+    let paths = [];
+    let balls = [];
+    let isRunning = false;
+    let lastTime = 0;
+
+    function processPath(pts, config) {
+        let path = [{ x: pts[0].x, y: pts[0].y, s: 0 }];
+        let s = 0;
+        for (let i = 1; i < pts.length; i++) {
+            let dx = pts[i].x - pts[i - 1].x;
+            let dy = pts[i].y - pts[i - 1].y;
+            let dist = Math.hypot(dx, dy);
+            if (dist > 0) {
+                s += dist;
+                path.push({ x: pts[i].x, y: pts[i].y, s: s });
+            }
+        }
+        return { points: path, config: config };
+    }
+
+    let dx = END_PT.x - START_PT.x;
+    let dy = END_PT.y - START_PT.y;
+    let steps = 1500; 
+
+    // --- GENERACIÓN DE CURVAS EXTREMAS ---
+    // Agregamos '+ 0.05 * t' para asegurar que SIEMPRE haya una pequeña pendiente inicial,
+    // de lo contrario la física real no arrancaría (aceleración = 0).
+
+    // 1. Curva Convexa (Tarda mucho en caer, y luego es vertical)
+    function genConvex() {
+        let pts = [];
+        for (let i = 0; i <= steps; i++) {
+            let t = i / steps;
+            // Ecuación Potencia de 5 (Crea el precipicio brutal)
+            pts.push({
+                x: START_PT.x + dx * t,
+                y: START_PT.y + dy * (0.95 * Math.pow(t, 5) + 0.05 * t) 
+            });
+        }
+        return processPath(pts, PALETTE.convex);
+    }
+
+    // 2. Plano Inclinado
+    function genStraight() {
+        let pts = [];
+        for (let i = 0; i <= steps; i++) {
+            let t = i / steps;
+            pts.push({
+                x: START_PT.x + dx * t,
+                y: START_PT.y + dy * t 
+            });
+        }
+        return processPath(pts, PALETTE.straight);
+    }
+
+    // 3. Curva Cóncava (Caída instantánea, luego se arrastra horizontal)
+    function genConcave() {
+        let pts = [];
+        for (let i = 0; i <= steps; i++) {
+            let t = i / steps;
+            pts.push({
+                x: START_PT.x + dx * t,
+                y: START_PT.y + dy * (0.95 * (1 - Math.pow(1 - t, 5)) + 0.05 * t)
+            });
+        }
+        return processPath(pts, PALETTE.concave);
+    }
+
+    function init() {
+        paths.push(genConvex());
+        paths.push(genStraight());
+        paths.push(genConcave());
+        resetSim();
+        requestAnimationFrame(loop);
+    }
+
+    function resetSim() {
+        balls = paths.map(path => ({
+            path: path.points,
+            config: path.config,
+            s: 0, v: 0, accel: 0,
+            idx: 0, x: path.points[0].x, y: path.points[0].y,
+            trackAngle: 0, finished: false
+        }));
+        isRunning = true;
+    }
+
+    function updateDashboard(ball) {
+        document.getElementById('v-' + ball.config.id).innerText = Math.round(ball.v / 2);
+        document.getElementById('a-' + ball.config.id).innerText = Math.round(ball.accel / 2);
+    }
+
+    function loop(time) {
+        if (!lastTime) lastTime = time;
+        let dt = (time - lastTime) / 1000;
+        if (dt > 0.1) dt = 0.1; 
+        lastTime = time;
+
+        if (isRunning) updatePhysics(dt);
+        draw();
+        balls.forEach(updateDashboard);
+        requestAnimationFrame(loop);
+    }
+
+    function updatePhysics(dt) {
+        let physicsSteps = 20; 
+        let stepDt = dt / physicsSteps;
+        let g = 80; // Fuerza de gravedad aumentada un poco para más agilidad
+
+        let allFinished = true;
+
+        for (let step = 0; step < physicsSteps; step++) {
+            for (let ball of balls) {
+                if (ball.finished) continue;
+                allFinished = false;
+
+                while (ball.idx < ball.path.length - 1 && ball.path[ball.idx + 1].s <= ball.s) {
+                    ball.idx++;
+                }
+
+                if (ball.idx >= ball.path.length - 1) {
+                    ball.finished = true;
+                    // Al terminar, la aceleración de la gravedad sobre la pista plana es 0
+                    if (ball.config.id === 'concave') ball.accel = 0;
+                    continue; 
+                }
+
+                let p1 = ball.path[ball.idx];
+                let p2 = ball.path[ball.idx + 1];
+                let ds = p2.s - p1.s;
+                
+                if (ds > 0) {
+                    let dy = p2.y - p1.y;
+                    let dx = p2.x - p1.x;
+                    ball.trackAngle = Math.atan2(dy, dx);
+                    
+                    let sin_theta = dy / ds;
+                    ball.accel = g * sin_theta;
+
+                    ball.v += ball.accel * stepDt;
+                    ball.s += ball.v * stepDt;
+
+                    let t = (ball.s - p1.s) / ds;
+                    ball.x = p1.x + t * dx;
+                    ball.y = p1.y + t * dy;
+                }
+            }
+        }
+        if (allFinished) isRunning = false;
+    }
+
+    // --- Renderizado Mejorado ---
+
+    function drawPixel(x, y, color) {
+        ctx.fillStyle = color;
+        ctx.fillRect(Math.floor(x), Math.floor(y), 1, 1);
+    }
+
+    const spriteMask = [
+        [0, 0, 1, 1, 1, 0, 0],
+        [0, 1, 2, 2, 2, 1, 0],
+        [1, 2, 2, 2, 2, 2, 1],
+        [1, 2, 2, 2, 2, 2, 1],
+        [1, 2, 2, 2, 2, 2, 1],
+        [0, 1, 2, 2, 2, 1, 0],
+        [0, 0, 1, 1, 1, 0, 0]
+    ];
+
+    function drawRollingBall(cx, cy, rotation, colorDark, colorLight) {
+        let startX = Math.floor(cx) - 3;
+        let startY = Math.floor(cy) - 3;
+        for (let row = 0; row < 7; row++) {
+            for (let col = 0; col < 7; col++) {
+                let val = spriteMask[row][col];
+                if (val === 1) {
+                    drawPixel(startX + col, startY + row, '#000');
+                } else if (val === 2) {
+                    let dy = row - 3, dx = col - 3;
+                    let pixelAngle = Math.atan2(dy, dx);
+                    let isColorA = Math.sin(2 * (pixelAngle - rotation)) > 0;
+                    drawPixel(startX + col, startY + row, isColorA ? colorDark : colorLight);
+                }
+            }
+        }
+    }
+
+    // Dibuja una VERDADERA flecha direccional retro
+    function drawArrow(x, y, angle, length, color, thickness) {
+        if (length < 3) return;
+        
+        let ex = x + Math.cos(angle) * length;
+        let ey = y + Math.sin(angle) * length;
+
+        // Geometría de la punta de la flecha (Vértices)
+        let headLen = 6; 
+        let angle1 = angle - Math.PI * 0.85; // 150 grados hacia atrás
+        let angle2 = angle + Math.PI * 0.85;
+
+        let h1x = ex + Math.cos(angle1) * headLen;
+        let h1y = ey + Math.sin(angle1) * headLen;
+        let h2x = ex + Math.cos(angle2) * headLen;
+        let h2y = ey + Math.sin(angle2) * headLen;
+
+        // DIBUJAR CONTORNO NEGRO (Líneas más gruesas debajo)
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = thickness + 3;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x, y); ctx.lineTo(ex, ey); // Tallo
+        ctx.moveTo(h1x, h1y); ctx.lineTo(ex, ey); ctx.lineTo(h2x, h2y); // Punta
+        ctx.stroke();
+
+        // DIBUJAR RELLENO DE COLOR
+        ctx.strokeStyle = color;
+        ctx.lineWidth = thickness;
+        ctx.beginPath();
+        ctx.moveTo(x, y); ctx.lineTo(ex, ey);
+        ctx.moveTo(h1x, h1y); ctx.lineTo(ex, ey); ctx.lineTo(h2x, h2y);
+        ctx.stroke();
+    }
+
+    function draw() {
+        ctx.fillStyle = C_BG;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // 1. Dibujar Pistas engrosadas (Bloques de 2x2 para ser ultra visibles)
+        for (let path of paths) {
+            for (let i = 0; i < path.points.length; i += 3) { 
+                ctx.fillStyle = path.config.dark;
+                ctx.fillRect(Math.floor(path.points[i].x), Math.floor(path.points[i].y), 2, 2);
+            }
+        }
+
+        // 2. Marcadores de Inicio/Fin
+        ctx.fillStyle = '#000'; ctx.fillRect(START_PT.x - 2, START_PT.y - 2, 6, 6);
+        ctx.fillStyle = '#fff'; ctx.fillRect(START_PT.x - 1, START_PT.y - 1, 4, 4);
+        ctx.fillStyle = '#000'; ctx.fillRect(END_PT.x - 2, END_PT.y - 2, 6, 6);
+        ctx.fillStyle = '#fff'; ctx.fillRect(END_PT.x - 1, END_PT.y - 1, 4, 4);
+
+        // 3. Renderizar Física (Flechas y Bolas)
+        for (let ball of balls) {
+            // El Vector normal nos dice hacia dónde es "Arriba" respecto a la pista inclinada
+            let nx = Math.sin(ball.trackAngle);
+            let ny = -Math.cos(ball.trackAngle);
+            
+            // Centro visual de la bola apoyada sobre la pista
+            let cx = ball.x + nx * BALL_RADIUS;
+            let cy = ball.y + ny * BALL_RADIUS;
+
+            // Ajuste de escala para que entren en pantalla
+            let velVisual = ball.v * 0.20; 
+            let accVisual = ball.accel * 0.40;
+
+            // FLECHA ACELERACIÓN (ROSA):
+            // Flota muy por encima (14 px) para JAMÁS chocar con la blanca ni con la pista.
+            let accOffsetX = cx + nx * 14;
+            let accOffsetY = cy + ny * 14;
+            drawArrow(accOffsetX, accOffsetY, ball.trackAngle, accVisual, '#ff77a8', 2);
+
+            // FLECHA RAPIDEZ (BLANCA):
+            // Sale exactamente del centro de la bola hacia adelante.
+            drawArrow(cx, cy, ball.trackAngle, velVisual, '#ffffff', 2);
+
+            // BOLA RODANDO:
+            // Dibujada al final para que cubra el origen de las flechas
+            let rotation = ball.s / BALL_RADIUS;
+            drawRollingBall(cx, cy, rotation, ball.config.dark, ball.config.light);
+        }
+    }
+
+    window.onload = init;
+</script>
+
+</body>
+</html>
